@@ -1,5 +1,10 @@
 trino-client-ruby
 ====
+## 2.3.2
+- chore: bump rubygems/release-gem from 1.2.0 to 1.5.0 ([#175](https://github.com/treasure-data/trino-client-ruby/issues/175)) [[23eae92](https://github.com/treasure-data/trino-client-ruby/commit/23eae92)]
+- Fix query response parsing with json 3.x ([#174](https://github.com/treasure-data/trino-client-ruby/issues/174)) [[f2bbd04](https://github.com/treasure-data/trino-client-ruby/commit/f2bbd04)]
+- Apply HTTP timeouts to all requests ([#173](https://github.com/treasure-data/trino-client-ruby/issues/173)) [[e385c6b](https://github.com/treasure-data/trino-client-ruby/commit/e385c6b)]
+
 ## 2.3.0
 - Reuse a Faraday client per Trino::Client instance @p623 (#168)
 
