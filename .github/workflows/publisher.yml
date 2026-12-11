@@ -31,8 +31,7 @@ jobs:
           bundle install --jobs 4 --retry 3
 
       # Release
-      # see: https://github.com/rubygems/release-gem/blob/ebe1ec66bd8d2c709ac29aa2b43438d450e7a0a6/action.yml
-      - uses: rubygems/release-gem@2654a0fe0dc39725c07fe84d7fe863a084f2424e
+      - uses: rubygems/release-gem@v1.5.0
       - name: Generate gem
         run: gem build trino-client-ruby.gemspec && ls -l trino-client-ruby-*.gem
         working-directory: ./trino-client-ruby
