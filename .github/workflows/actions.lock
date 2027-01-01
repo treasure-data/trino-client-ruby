@@ -11,7 +11,7 @@ workflows:
         - 'ruby/setup-ruby@v1'
         - 'rubygems/release-gem@v1.5.0'
     '.github/workflows/release-drafter.yml':
-        - 'release-drafter/release-drafter@v7'
+        - 'release-drafter/release-drafter@v8'
     '.github/workflows/ruby.yml':
         - 'actions/checkout@v7'
         - 'ruby/setup-ruby@v1'
@@ -26,9 +26,9 @@ dependencies:
         commit: 'sha1-819595899d1cfe1cc8699600736abce75d59edb3'
         owner_id: 9919
         repo_id: 259445878
-    'release-drafter/release-drafter@v7':
-        ref: 'v7'
-        commit: 'sha1-d1a19e60e81a7e650d00a7de9277f87e439117ea'
+    'release-drafter/release-drafter@v8':
+        ref: 'v8'
+        commit: 'sha1-a8c0645c9a394340fc4c35b945a4c5d227fd82da'
         owner_id: 58292376
         repo_id: 139022359
     'ruby/setup-ruby@v1':
