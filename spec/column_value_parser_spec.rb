@@ -122,4 +122,48 @@ describe Trino::Client::ColumnValueParser do
     }
     expect(column_value(data, type)).to eq(expected_value)
   end
+
+  it 'parses row type values that have types with spaces or commas in them' do
+    data = ['2 00:00:00.000', '1-0', '1.50', {'k' => [1, 2]}, 'value']
+    type = 'row(i interval day to second, y interval year to month, d decimal(10, 2), m map(varchar, row(p integer, q integer)), onemore varchar)'
+    expected_value = {
+      'i' => '2 00:00:00.000',
+      'y' => '1-0',
+      'd' => '1.50',
+      'm' => {'k' => [1, 2]},
+      'onemore' => 'value'
+    }
+    expect(column_value(data, type)).to eq(expected_value)
+  end
+
+  it 'parses row type values that have quoted field names' do
+    data = [1, 2, 3, 4, [5]]
+    type = 'row("a b" integer, "c,d" integer, "e(f" integer, "g""h" integer, "i)" row("at with time zone" integer))'
+    expected_value = {
+      'a b' => 1,
+      'c,d' => 2,
+      'e(f' => 3,
+      'g"h' => 4,
+      'i)' => {'at with time zone' => 5}
+    }
+    expect(column_value(data, type)).to eq(expected_value)
+  end
+
+  it 'leaves out row fields without a name' do
+    data = [1, '2.50', '2 00:00:00.000', '1-0', '2022-07-01T14:53:02Z', 'value']
+    type = 'row(id integer, decimal(10, 2), interval day to second, INTERVAL YEAR TO MONTH, timestamp with time zone, onemore varchar)'
+    expect(column_value(data, type)).to eq({'id' => 1, 'onemore' => 'value'})
+  end
+
+  it 'passes the type of each row field to the scalar parser' do
+    data = ['{"a": 1}', '1.50', '2022-07-01T14:53:02Z', ['x'], 'value']
+    type = 'row(j json, d decimal(10, 2), created_at timestamp with time zone, tags array(varchar(1)), onemore varchar)'
+    types = []
+    scalar_parser = lambda do |value, dtype|
+      types << dtype
+      value
+    end
+    column_value(data, type, scalar_parser)
+    expect(types).to eq(['json', 'decimal(10, 2)', 'timestamp_with_time_zone', 'varchar(1)', 'varchar'])
+  end
 end

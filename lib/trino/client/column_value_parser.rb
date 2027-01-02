@@ -1,12 +1,19 @@
 module Trino::Client
   class ColumnValueParser
-    INSIDE_MATCHING_PARENS_REGEX = /\((?>[^)(]+|\g<0>)*\)/
+    # A quoted identifier, in which a double quote is escaped by doubling it.
+    QUOTED_NAME_REGEX = /"(?:[^"]|"")*"/
+
+    # A row field is an optional name followed by a type. No type starts with the words excluded here,
+    # so they tell that `interval day to second` and `timestamp with time zone` are types without a name.
+    ROW_FIELD_REGEX = /\A(#{QUOTED_NAME_REGEX}|[^\s"(),]+) (?!(?:with|year|month|day|hour|minute|second)\b)(.+)\z/mi
+
+    ROW_TOKEN_REGEX = /#{QUOTED_NAME_REGEX}|[(),]|[^"(),]+/
 
     attr_reader :name, :type, :scalar_parser
 
     def initialize(column, scalar_parser = nil)
       @name = column.name
-      @type = prepare_type_for_parsing(column.type)
+      @type = column.type
       @scalar_parser = scalar_parser
     end
 
@@ -36,7 +43,7 @@ module Trino::Client
 
       # If defined, use scalar_parser to convert scalar types
       elsif !scalar_parser.nil?
-        return scalar_parser.call(data, dtype)
+        return scalar_parser.call(data, prepare_type_for_scalar_parser(dtype))
       end
 
       # Otherwise, values are returned unaltered
@@ -45,12 +52,11 @@ module Trino::Client
 
     private
 
-    # Private: Remove quotation marks and handle recent versions of
-    # Trino having a 'with time zone' suffix on some fields that breaks
-    # out assumption that types don't have spaces in them.
+    # Private: Remove quotation marks and replace the spaces of the
+    # 'with time zone' suffix, which is how scalar parsers receive types.
     #
     # Returns a string.
-    def prepare_type_for_parsing(type)
+    def prepare_type_for_scalar_parser(type)
       type.gsub('"', '').gsub(' with time zone', '_with_time_zone')
     end
 
@@ -59,7 +65,7 @@ module Trino::Client
       return [] if blank?(data)
 
       # Inner data type will be the current dtype with `array(` and `)` chopped off
-      inner_dtype = dtype.match(INSIDE_MATCHING_PARENS_REGEX)[0][1..-2]
+      inner_dtype = inner_type(dtype)
 
       data.map { |inner_data| value(inner_data, inner_dtype) }
     end
@@ -70,38 +76,41 @@ module Trino::Client
 
       parsed_row_element = {}
 
-      inner_dtype = dtype.match(INSIDE_MATCHING_PARENS_REGEX)[0][1..-2]
-      elems = inner_dtype.split(' ')
-      num_elems_to_skip = 0
-      field_position = 0
+      split_row_fields(inner_type(dtype)).each_with_index do |field, i|
+        # Fields without a name are left out since there is no key for them.
+        next unless (match = field.match(ROW_FIELD_REGEX))
 
-      # Iterate over each datatype of the row and mutate parsed_row_element
-      # to have a key of the field name and value for that field's value.
-      elems.each_with_index do |field, i|
-        # We detected an array or row and are skipping all of the elements within it
-        # since its conversion was handled by calling `value` recursively.
-        if num_elems_to_skip.positive?
-          num_elems_to_skip -= 1
-          next
-        end
-
-        # Field names never have these characters and are never the last element.
-        next if field.include?(',') || field.include?('(') || field.include?(')') || i == elems.length - 1
-
-        type = elems[(i + 1)..].join(' ')
-
-        # If this row has a nested array or row, the type of this field is that array or row's type.
-        if starts_with?(type, 'array(') || starts_with?(type, 'row(')
-          datatype = type.sub(/\(.*/, '')
-          type = "#{datatype}#{type.match(INSIDE_MATCHING_PARENS_REGEX)[0]}"
-          num_elems_to_skip = type.split(' ').length # see above comment about num_elems_to_skip
-        end
-
-        parsed_row_element[field] = value(data[field_position], type)
-        field_position += 1
+        parsed_row_element[unquote(match[1])] = value(data[i], match[2])
       end
 
       parsed_row_element
+    end
+
+    # Private: Get what is between the outermost parentheses of a type.
+    def inner_type(dtype)
+      dtype[(dtype.index('(') + 1)...dtype.rindex(')')]
+    end
+
+    # Private: Split the fields of a row at the commas that are not inside
+    # parentheses or a quoted name.
+    #
+    # Returns an array of strings like 'name type', or 'type' if the field has no name.
+    def split_row_fields(fields)
+      depth = 0
+      fields.scan(ROW_TOKEN_REGEX).each_with_object([+'']) { |token, result|
+        depth += 1 if token == '('
+        depth -= 1 if token == ')'
+
+        if token == ',' && depth.zero?
+          result << +''
+        else
+          result.last << token
+        end
+      }.map(&:strip)
+    end
+
+    def unquote(name)
+      name.start_with?('"') ? name[1..-2].gsub('""', '"') : name
     end
 
     def blank?(obj)
